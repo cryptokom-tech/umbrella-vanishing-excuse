@@ -1,65 +1,64 @@
-"""Umbrella Vanishing Excuse — make.fun entry.
+"""Umbrella-vanishing one-liner entry.
 
-The program holds one funny line — the excuse an umbrella gives
-for vanishing in the rain, in the umbrella's own voice — checks
-that it fits the competition gate, writes it to /output/entry.txt,
-and reads the file back to confirm the write landed exactly.
-
-Gate: UTF-8 text, a single line, 1 to 280 characters.
+Writes the excuse line to /output/entry.txt and verifies the file
+byte-exactly by reading it back.
 """
 
 import os
 import sys
 
 ENTRY = "You used me once in three years and expected loyalty? I took a job as a beach parasol. The sun tips better."
-TARGET = "/output/entry.txt"
-MAX_CHARS = 280
+OUTPUT_PATH = "/output/entry.txt"
+MAX_LENGTH = 280
 
 
-def line_is_valid(line):
-    """One line, within the character limit, valid UTF-8, no trailing space."""
-    if not isinstance(line, str):
-        return False
-    if not 1 <= len(line) <= MAX_CHARS:
-        return False
+def validate(line):
+    """Return an error string, or None if the line is a valid entry."""
+    if not line:
+        return "entry is empty"
+    if len(line) > MAX_LENGTH:
+        return "entry is over %d chars" % MAX_LENGTH
     if "\n" in line or "\r" in line:
-        return False
+        return "entry contains a newline or carriage return"
     if line != line.strip():
-        return False
-    try:
-        line.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
+        return "entry has leading or trailing whitespace"
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in line):
+        return "entry contains a control character"
+    return None
 
 
-def save_entry(line):
-    directory = os.path.dirname(TARGET)
+def write_entry(line, path):
+    """Write the line to path (single line, trailing newline)."""
+    directory = os.path.dirname(path)
     if directory:
         os.makedirs(directory, exist_ok=True)
-    with open(TARGET, "w", encoding="utf-8", newline="\n") as handle:
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(line + "\n")
 
 
-def saved_entry_matches(line):
-    with open(TARGET, "r", encoding="utf-8") as handle:
-        saved = handle.read()
-    if saved != line + "\n":
-        return False
-    if saved.count("\n") != 1:
-        return False
-    return saved.rstrip("\n") == line
+def verify(path, expected):
+    """Read the file back and confirm it holds exactly the entry line."""
+    expected_bytes = (expected + "\n").encode("utf-8")
+    if os.path.getsize(path) != len(expected_bytes):
+        return "written file size does not match the entry"
+    with open(path, "rb") as handle:
+        content = handle.read()
+    if content != expected_bytes:
+        return "written file does not match the entry exactly"
+    return None
 
 
 def main():
-    if not line_is_valid(ENTRY):
-        print("entry failed validation", file=sys.stderr)
+    error = validate(ENTRY)
+    if error:
+        print("invalid entry: %s" % error, file=sys.stderr)
         return 1
-    save_entry(ENTRY)
-    if not saved_entry_matches(ENTRY):
-        print("written entry did not verify", file=sys.stderr)
+    write_entry(ENTRY, OUTPUT_PATH)
+    error = verify(OUTPUT_PATH, ENTRY)
+    if error:
+        print("verification failed: %s" % error, file=sys.stderr)
         return 1
-    print("entry written to " + TARGET)
+    print(ENTRY)
     return 0
 
 
